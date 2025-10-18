@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Flashcard Quiz App with Scoring</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+      background: linear-gradient(135deg, #89f7fe, #66a6ff);
+    }
+
+    .container {
+      width: 500px;
+      text-align: center;
+    }
+
+    .flashcard {
+      width: 100%;
+      height: 200px;
+      perspective: 1000px;
+      margin-bottom: 20px;
+    }
+
+    .card-inner {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transition: transform 0.6s;
+      transform-style: preserve-3d;
+      cursor: pointer;
+    }
+
+    .flashcard.flip .card-inner {
+      transform: rotateY(180deg);
+    }
+
+    .card-front, .card-back {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      border-radius: 12px;
+      box-shadow: 0px 4px 8px rgba(0,0,0,0.2);
+      background: white;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 18px;
+      backface-visibility: hidden;
+      padding: 20px;
+    }
+
+    .card-back {
+      transform: rotateY(180deg);
+      background: #f8f9fa;
+    }
+
+    .controls button {
+      padding: 10px 15px;
+      margin: 5px;
+      border: none;
+      border-radius: 6px;
+      background: #007BFF;
+      color: white;
+      cursor: pointer;
+    }
+
+    .controls button:hover {
+      background: #0056b3;
+    }
+
+    .score-btn {
+      background: #6c63ff;
+    }
+
+    .score-btn:hover {
+      background: #4b3fd4;
+    }
+
+    .learned-btn {
+      background: #28a745;
+    }
+
+    .learned-btn:hover {
+      background: #1e7e34;
+    }
+
+    .delete-btn {
+      background: #dc3545;
+    }
+
+    .delete-btn:hover {
+      background: #a71d2a;
+    }
+
+    .quiz-btn {
+      background: #ff9800;
+    }
+
+    .quiz-btn:hover {
+      background: #e68900;
+    }
+
+    .progress, .scoreboard {
+      margin: 10px 0;
+      font-weight: bold;
+    }
+
+    .form-container {
+      margin-top: 20px;
+    }
+
+    input, textarea {
+      width: 95%;
+      padding: 10px;
+      margin: 5px 0;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+    }
+
+    .form-container button {
+      background: #28a745;
+    }
+
+    .form-container button:hover {
+      background: #1e7e34;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="flashcard" id="flashcard" onclick="toggleAnswer()">
+      <div class="card-inner">
+        <div class="card-front">
+          <p id="card-question">No flashcards yet!</p>
+        </div>
+        <div class="card-back">
+          <p id="card-answer"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="progress" id="progress">Progress: 0 / 0 learned</div>
+    <div class="scoreboard" id="scoreboard">Score: 0 | Attempts: 0 | Accuracy: 0%</div>
+
+    <div class="controls">
+      <button onclick="prevCard()">Previous</button>
+      <button onclick="nextCard()">Next</button>
+      <button class="quiz-btn" onclick="randomCard()">Random</button>
+    </div>
+
+    <div class="controls">
+      <button onclick="editCard()">Edit</button>
+      <button class="delete-btn" onclick="deleteCard()">Delete</button>
+      <button class="learned-btn" onclick="markLearned()">Mark as Learned</button>
+    </div>
+
+    <div class="controls">
+      <button class="score-btn" onclick="markCorrect()">Correct ✅</button>
+      <button class="score-btn" onclick="markWrong()">Wrong ❌</button>
+    </div>
+
+    <div class="form-container">
+      <h3>Add New Flashcard</h3>
+      <input type="text" id="question" placeholder="Enter question">
+      <textarea id="answer" placeholder="Enter answer"></textarea>
+      <button onclick="addCard()">Add Flashcard</button>
+    </div>
+  </div>
+
+  <script>
+    let flashcards = JSON.parse(localStorage.getItem("flashcards")) || [
+      { question: "What is the capital of France?", answer: "Paris", learned: false },
+      { question: "2 + 2 = ?", answer: "4", learned: false },
+      { question: "What is the largest planet in our Solar System?", answer: "Jupiter", learned: false },
+      { question: "Who wrote 'Hamlet'?", answer: "William Shakespeare", learned: false },
+      { question: "What is the boiling point of water in Celsius?", answer: "100°C", learned: false },
+      { question: "Which element has the chemical symbol O?", answer: "Oxygen", learned: false },
+      { question: "Who is known as the Father of Computers?", answer: "Charles Babbage", learned: false },
+      { question: "Which organ pumps blood in the human body?", answer: "Heart", learned: false },
+      { question: "What year did World War II end?", answer: "1945", learned: false },
+      { question: "What does HTTP stand for?", answer: "HyperText Transfer Protocol", learned: false },
+      { question: "What is the speed of light?", answer: "299,792 km/s", learned: false },
+      { question: "Who developed the theory of relativity?", answer: "Albert Einstein", learned: false },
+      { question: "Which gas do plants release during photosynthesis?", answer: "Oxygen", learned: false },
+      { question: "What is H2O commonly known as?", answer: "Water", learned: false },
+      { question: "Which continent is the Sahara Desert located in?", answer: "Africa", learned: false },
+      { question: "Which is the smallest prime number?", answer: "2", learned: false },
+      { question: "What is the square root of 144?", answer: "12", learned: false },
+      { question: "Which is the hardest natural substance on Earth?", answer: "Diamond", learned: false },
+      { question: "Which language is used for web styling?", answer: "CSS", learned: false },
+      { question: "Which planet is known as the Red Planet?", answer: "Mars", learned: false }
+    ];
+
+    let currentIndex = 0;
+    let flashcardEl = document.getElementById("flashcard");
+
+    // Scoring variables
+    let score = 0;
+    let attempts = 0;
+
+    function saveToStorage() {
+      localStorage.setItem("flashcards", JSON.stringify(flashcards));
+    }
+
+    function updateProgress() {
+      let learnedCount = flashcards.filter(c => c.learned).length;
+      document.getElementById("progress").textContent = 
+        `Progress: ${learnedCount} / ${flashcards.length} learned`;
+    }
+
+    function updateScoreboard() {
+      let accuracy = attempts === 0 ? 0 : Math.round((score / attempts) * 100);
+      document.getElementById("scoreboard").textContent =
+        `Score: ${score} | Attempts: ${attempts} | Accuracy: ${accuracy}%`;
+    }
+
+    function showCard() {
+      if (flashcards.length === 0) {
+        document.getElementById("card-question").textContent = "No flashcards yet!";
+        document.getElementById("card-answer").textContent = "";
+        updateProgress();
+        updateScoreboard();
+        return;
+      }
+      flashcardEl.classList.remove("flip");
+      const card = flashcards[currentIndex];
+      document.getElementById("card-question").textContent = card.question;
+      document.getElementById("card-answer").textContent = card.answer;
+      updateProgress();
+      updateScoreboard();
+    }
+
+    function toggleAnswer() {
+      if (flashcards.length === 0) return;
+      flashcardEl.classList.toggle("flip");
+    }
+
+    function nextCard() {
+      if (flashcards.length === 0) return;
+      currentIndex = (currentIndex + 1) % flashcards.length;
+      showCard();
+    }
+
+    function prevCard() {
+      if (flashcards.length === 0) return;
+      currentIndex = (currentIndex - 1 + flashcards.length) % flashcards.length;
+      showCard();
+    }
+
+    function randomCard() {
+      if (flashcards.length === 0) return;
+      currentIndex = Math.floor(Math.random() * flashcards.length);
+      showCard();
+    }
+
+    function addCard() {
+      const q = document.getElementById("question").value.trim();
+      const a = document.getElementById("answer").value.trim();
+      if (q && a) {
+        flashcards.push({ question: q, answer: a, learned: false });
+        document.getElementById("question").value = "";
+        document.getElementById("answer").value = "";
+        currentIndex = flashcards.length - 1;
+        saveToStorage();
+        showCard();
+      } else {
+        alert("Please enter both a question and an answer.");
+      }
+    }
+
+    function editCard() {
+      if (flashcards.length === 0) return;
+      const newQ = prompt("Edit Question:", flashcards[currentIndex].question);
+      const newA = prompt("Edit Answer:", flashcards[currentIndex].answer);
+      if (newQ !== null && newA !== null) {
+        flashcards[currentIndex].question = newQ;
+        flashcards[currentIndex].answer = newA;
+        saveToStorage();
+        showCard();
+      }
+    }
+
+    function deleteCard() {
+      if (flashcards.length === 0) return;
+      if (confirm("Delete this flashcard?")) {
+        flashcards.splice(currentIndex, 1);
+        if (currentIndex >= flashcards.length) currentIndex = 0;
+        saveToStorage();
+        showCard();
+      }
+    }
+
+    function markLearned() {
+      if (flashcards.length === 0) return;
+      flashcards[currentIndex].learned = true;
+      alert("Marked as Learned ✅");
+      saveToStorage();
+      showCard();
+    }
+
+    function markCorrect() {
+      score++;
+      attempts++;
+      updateScoreboard();
+      nextCard();
+    }
+
+    function markWrong() {
+      attempts++;
+      updateScoreboard();
+      nextCard();
+    }
+
+    // Show first card on load
+    showCard();
+  </script>
+</body>
+</html>

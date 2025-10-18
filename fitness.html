@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fitness Tracker Weekly Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+body {font-family: Arial, sans-serif; background-color:#f2f2f2; margin:0; padding:0;}
+.container {max-width: 950px; margin:auto; padding:20px;}
+h1, h2 {text-align:center; color:#333;}
+.form-container, .dashboard, .summary, .weekly-dashboard {background:#fff; padding:20px; margin:20px 0; border-radius:10px; box-shadow:0px 2px 10px rgba(0,0,0,0.1);}
+label {display:block; margin-top:10px; color:#555;}
+input {width:100%; padding:10px; margin-top:5px; border-radius:5px; border:1px solid #ccc;}
+button {margin-top:15px; padding:10px 20px; width:100%; background:#4CAF50; color:white; border:none; border-radius:5px; cursor:pointer; font-size:16px;}
+button:hover {background:#45a049;}
+table {width:100%; border-collapse:collapse; margin-top:15px;}
+th, td {border:1px solid #ddd; padding:8px; text-align:center;}
+th {background:#4CAF50; color:white;}
+.delete-btn {background:#e74c3c; padding:5px 10px; border:none; border-radius:5px; color:white; cursor:pointer;}
+.delete-btn:hover {background:#c0392b;}
+.summary div, .weekly-dashboard div {margin:10px 0; font-size:16px;}
+.progress-bar {height:20px; border-radius:10px; background:#ddd; overflow:hidden; margin:5px 0;}
+.progress-fill {height:100%; text-align:center; color:white; line-height:20px; font-weight:bold;}
+.weekly-day {margin-bottom:10px;}
+.weekly-day strong {display:block; margin-bottom:3px;}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>Fitness Tracker Weekly Dashboard</h1>
+
+<div class="form-container">
+<h2>Log Activity</h2>
+<form id="fitnessForm">
+<label for="date">Date:</label>
+<input type="date" id="date" required>
+<label for="steps">Steps:</label>
+<input type="number" id="steps" placeholder="e.g., 5000" required>
+<label for="workout">Workout (minutes):</label>
+<input type="number" id="workout" placeholder="e.g., 30" required>
+<label for="calories">Calories Burned:</label>
+<input type="number" id="calories" placeholder="e.g., 200" required>
+<button type="submit">Add Activity</button>
+</form>
+</div>
+
+<div class="summary">
+<h2>Summary & Progress</h2>
+<div id="dailySummary"></div>
+<div id="weeklyAverage"></div>
+
+<div>
+<strong>Latest Steps Progress:</strong>
+<div class="progress-bar"><div id="stepsBar" class="progress-fill">0%</div></div>
+
+<strong>Latest Workout Progress:</strong>
+<div class="progress-bar"><div id="workoutBar" class="progress-fill">0%</div></div>
+
+<strong>Latest Calories Progress:</strong>
+<div class="progress-bar"><div id="caloriesBar" class="progress-fill">0%</div></div>
+</div>
+</div>
+
+<div class="weekly-dashboard">
+<h2>Weekly Mini Dashboard</h2>
+<div id="weeklyBars"></div>
+</div>
+
+<div class="dashboard">
+<h2>Weekly Progress Chart</h2>
+<canvas id="progressChart"></canvas>
+</div>
+
+<div class="dashboard">
+<h2>All Entries</h2>
+<table id="entriesTable">
+<thead>
+<tr>
+<th>Date</th>
+<th>Steps</th>
+<th>Workout</th>
+<th>Calories</th>
+<th>Delete</th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+</div>
+</div>
+
+<script>
+const form = document.getElementById('fitnessForm');
+const ctx = document.getElementById('progressChart').getContext('2d');
+const dailySummary = document.getElementById('dailySummary');
+const weeklyAverage = document.getElementById('weeklyAverage');
+const entriesTableBody = document.querySelector('#entriesTable tbody');
+const stepsBar = document.getElementById('stepsBar');
+const workoutBar = document.getElementById('workoutBar');
+const caloriesBar = document.getElementById('caloriesBar');
+const weeklyBars = document.getElementById('weeklyBars');
+
+let fitnessData = JSON.parse(localStorage.getItem('fitnessData')) || [];
+
+const TARGET_STEPS = 5000;
+const TARGET_WORKOUT = 30;
+const TARGET_CALORIES = 200;
+
+let chart = new Chart(ctx,{type:'bar',data:{labels:[],datasets:[{label:'Steps',data:[],backgroundColor:[]},{label:'Workout (min)',data:[],backgroundColor:[]},{label:'Calories Burned',data:[],backgroundColor:[]}]},options:{responsive:true,scales:{y:{beginAtZero:true}}}});
+
+function color(percent){return percent>=100?'green':percent>=50?'orange':'red';}
+
+function updateChart(){
+    chart.data.labels=fitnessData.map(i=>i.date);
+    chart.data.datasets[0].data=fitnessData.map(i=>i.steps);
+    chart.data.datasets[0].backgroundColor=fitnessData.map(i=>i.steps>=TARGET_STEPS?'green':'red');
+    chart.data.datasets[1].data=fitnessData.map(i=>i.workout);
+    chart.data.datasets[1].backgroundColor=fitnessData.map(i=>i.workout>=TARGET_WORKOUT?'green':'red');
+    chart.data.datasets[2].data=fitnessData.map(i=>i.calories);
+    chart.data.datasets[2].backgroundColor=fitnessData.map(i=>i.calories>=TARGET_CALORIES?'green':'red');
+    chart.update();
+}
+
+function updateProgressBars(){
+    if(fitnessData.length===0){
+        stepsBar.style.width='0%'; stepsBar.innerText='0%';
+        workoutBar.style.width='0%'; workoutBar.innerText='0%';
+        caloriesBar.style.width='0%'; caloriesBar.innerText='0%';
+        return;
+    }
+    const latest=fitnessData[fitnessData.length-1];
+    const stepsPercent=Math.min(100,Math.round(latest.steps/TARGET_STEPS*100));
+    const workoutPercent=Math.min(100,Math.round(latest.workout/TARGET_WORKOUT*100));
+    const caloriesPercent=Math.min(100,Math.round(latest.calories/TARGET_CALORIES*100));
+
+    stepsBar.style.width=stepsPercent+'%'; stepsBar.innerText=stepsPercent+'%'; stepsBar.style.backgroundColor=color(stepsPercent);
+    workoutBar.style.width=workoutPercent+'%'; workoutBar.innerText=workoutPercent+'%'; workoutBar.style.backgroundColor=color(workoutPercent);
+    caloriesBar.style.width=caloriesPercent+'%'; caloriesBar.innerText=caloriesPercent+'%'; caloriesBar.style.backgroundColor=color(caloriesPercent);
+}
+
+function updateSummary(){
+    if(fitnessData.length===0){
+        dailySummary.innerHTML='No data logged yet.';
+        weeklyAverage.innerHTML='';
+        updateProgressBars();
+        renderWeeklyBars();
+        return;
+    }
+    const latest=fitnessData[fitnessData.length-1];
+    dailySummary.innerHTML=`<strong>Latest Entry (${latest.date}):</strong> Steps: ${latest.steps}, Workout: ${latest.workout} min, Calories: ${latest.calories}`;
+
+    const totalSteps=fitnessData.reduce((sum,i)=>sum+i.steps,0);
+    const totalWorkout=fitnessData.reduce((sum,i)=>sum+i.workout,0);
+    const totalCalories=fitnessData.reduce((sum,i)=>sum+i.calories,0);
+    const count=fitnessData.length;
+    weeklyAverage.innerHTML=`<strong>Average Over ${count} Entries:</strong> Steps: ${(totalSteps/count).toFixed(1)}, Workout: ${(totalWorkout/count).toFixed(1)} min, Calories: ${(totalCalories/count).toFixed(1)}`;
+
+    renderTable();
+    updateProgressBars();
+    renderWeeklyBars();
+}
+
+function renderTable(){
+    entriesTableBody.innerHTML='';
+    fitnessData.forEach((item,index)=>{
+        const row=document.createElement('tr');
+        row.innerHTML=`<td>${item.date}</td><td>${item.steps}</td><td>${item.workout}</td><td>${item.calories}</td><td><button class="delete-btn" onclick="deleteEntry(${index})">Delete</button></td>`;
+        entriesTableBody.appendChild(row);
+    });
+}
+
+function deleteEntry(index){
+    fitnessData.splice(index,1);
+    localStorage.setItem('fitnessData',JSON.stringify(fitnessData));
+    updateChart();
+    updateSummary();
+}
+
+// Weekly Mini-Dashboard
+function renderWeeklyBars(){
+    weeklyBars.innerHTML='';
+    // Get last 7 entries
+    const last7=fitnessData.slice(-7);
+    last7.forEach(entry=>{
+        const stepsPercent=Math.min(100,Math.round(entry.steps/TARGET_STEPS*100));
+        const workoutPercent=Math.min(100,Math.round(entry.workout/TARGET_WORKOUT*100));
+        const caloriesPercent=Math.min(100,Math.round(entry.calories/TARGET_CALORIES*100));
+
+        const div=document.createElement('div');
+        div.classList.add('weekly-day');
+        div.innerHTML=`
+        <strong>${entry.date}</strong>
+        Steps: <div class="progress-bar"><div class="progress-fill" style="width:${stepsPercent}%;background-color:${color(stepsPercent)}">${stepsPercent}%</div></div>
+        Workout: <div class="progress-bar"><div class="progress-fill" style="width:${workoutPercent}%;background-color:${color(workoutPercent)}">${workoutPercent}%</div></div>
+        Calories: <div class="progress-bar"><div class="progress-fill" style="width:${caloriesPercent}%;background-color:${color(caloriesPercent)}">${caloriesPercent}%</div></div>
+        `;
+        weeklyBars.appendChild(div);
+    });
+}
+
+form.addEventListener('submit',function(e){
+    e.preventDefault();
+    const date=document.getElementById('date').value;
+    const steps=parseInt(document.getElementById('steps').value);
+    const workout=parseInt(document.getElementById('workout').value);
+    const calories=parseInt(document.getElementById('calories').value);
+
+    fitnessData.push({date,steps,workout,calories});
+    localStorage.setItem('fitnessData',JSON.stringify(fitnessData));
+
+    form.reset();
+    updateChart();
+    updateSummary();
+});
+
+// Initialize on load
+updateChart();
+updateSummary();
+</script>
+</body>
+</html>
